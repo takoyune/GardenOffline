@@ -1,0 +1,17 @@
+# Build & IDE outputs
+bin/
+obj/
+dist/
+release/
+.vs/
+*.user
+*.suo
+
+# Runtime state, logs, and local game/cache files
+cache/
+data/
+*.log
+private_save.json
+master_data.bin
+.mlgg_session.json
+.env
