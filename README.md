@@ -86,3 +86,33 @@ dotnet test PrivateServer.sln
 ```
 
 See [PRIVATE_SERVER_API_GUIDE.md](PRIVATE_SERVER_API_GUIDE.md) for endpoint and protocol details.
+
+---
+
+## Panduan Bahasa Indonesia
+
+### Cara Kerja 2 Sync Otomatis
+Meskipun akun asli kamu masih baru (**belum punya karakter sama sekali**), `GardenOffline` membuka semua karakter, memory, dan episode secara lokal, lalu menjalankan **2 sync otomatis**:
+
+1. **Sync 1 — Cache Lokal / Akun Asli (saat Startup):**
+   - Saat `private_server.exe` dijalankan, server otomatis memindai folder cache BestHTTP di PC kamu (`%USERPROFILE%\AppData\LocalLow\KMS\マブラヴ・ガールズガーデン\com.Tivadar.Best.HTTP.v3\LocalCache\Content\`).
+   - *Catatan:* Folder ini berisi file hash `content.cache`, **bukan** file `.bin`. `private_server.exe` otomatis mengubahnya menjadi file **`{sceneId}.bin`** ke dalam `<GameFolder>\cache\episode_scenes\` (dan mengambil `master_data.bin` jika belum ada).
+   - **Tidak memakai token / login** — tetap jalan meskipun offline atau token kedaluwarsa.
+2. **Sync 2 — Sync Komunitas GitHub (Otomatis saat Buka Episode):**
+   - Saat kamu membuka episode yang belum ada di `<GameFolder>\cache\episode_scenes\`, server otomatis mengunduh `{sceneId}.bin` dari **[GardenOffline-Scenes](https://github.com/takoyune/GardenOffline-Scenes)**, menyimpannya ke `<GameFolder>\cache\episode_scenes\`, dan langsung memutarnya.
+
+### Cara Install & Main
+1. **Install BepInEx 6 (Unity IL2CPP win-x64):**
+   - Unduh **`BepInEx-Unity.IL2CPP-win-x64`** dari https://builds.bepinex.dev/projects/bepinex_be
+   - Ekstrak ke folder game (sejajar dengan `muv_luv_girlsgardenx_cl.exe`).
+2. **Install GardenOffline:**
+   - Unduh **`GardenOffline-win-x64.zip`** dari [Releases](https://github.com/takoyune/GardenOffline/releases) dan ekstrak ke folder game yang sama.
+3. **Jalankan game resmi minimal 1 kali** agar `master_data.bin` tersimpan di cache lokal.
+4. **Klik 2x `Play_GardenOffline.bat`** untuk bermain offline. (Saat game ditutup, `doorstop_config.ini` otomatis dikembalikan ke `enabled = false` agar game resmi tetap bisa dibuka normal.)
+
+### Cara Ambil & Upload File `.bin` yang Masih Kurang
+1. Buka episode di game resmi pada akun aslimu, lalu jalankan `Play_GardenOffline.bat` sekali.
+2. File episode otomatis tersimpan sebagai **`{sceneId}.bin`** di `<GameFolder>\cache\episode_scenes\`.
+3. Cek daftar scene yang masih kurang di [MISSING_SCENES.md](https://github.com/takoyune/GardenOffline-Scenes/blob/main/MISSING_SCENES.md).
+4. Fork **[takoyune/GardenOffline-Scenes](https://github.com/takoyune/GardenOffline-Scenes)**, taruh file `{sceneId}.bin` ke folder `scenes/`, lalu buat **Pull Request** *(jangan pernah upload folder `Cookies\`, `.mlgg_session.json`, atau `private_save.json`)*.
+
