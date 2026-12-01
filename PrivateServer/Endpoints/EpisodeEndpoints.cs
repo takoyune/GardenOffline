@@ -47,6 +47,7 @@ public static class EpisodeEndpoints
 
         app.MapGet("/api/episode/scenes/{sceneId}/dataSource", async (
             string sceneId,
+            IConfiguration config,
             IHttpClientFactory httpClientFactory,
             CancellationToken ct) =>
         {
@@ -68,6 +69,32 @@ public static class EpisodeEndpoints
             {
                 string cachedJson = await File.ReadAllTextAsync(cachedPath, ct);
                 return MsgPackResults.Ok(new object[] { cachedJson });
+            }
+
+            string? communityBaseUrl = config["PrivateServer:CommunityScenesBaseUrl"];
+            if (!string.IsNullOrWhiteSpace(communityBaseUrl))
+            {
+                string communityUrl = communityBaseUrl.TrimEnd('/') + "/" + Uri.EscapeDataString(sceneId) + ".bin";
+                try
+                {
+                    HttpClient cdnClient = httpClientFactory.CreateClient("CdnUpstream");
+                    using HttpResponseMessage communityResp = await cdnClient.GetAsync(communityUrl, ct);
+                    if (communityResp.IsSuccessStatusCode)
+                    {
+                        byte[] sceneBytes = await communityResp.Content.ReadAsByteArrayAsync(ct);
+                        if (sceneBytes.Length > 0)
+                        {
+                            Directory.CreateDirectory(scenesCacheDir);
+                            string tmpPath = cachedBinPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                            await File.WriteAllBytesAsync(tmpPath, sceneBytes, ct);
+                            File.Move(tmpPath, cachedBinPath, overwrite: true);
+                            return MsgPackResults.Ok(new object[] { $"local/scenes/{sceneId}.bin" });
+                        }
+                    }
+                }
+                catch (Exception ex) when (ex is HttpRequestException || ex is TaskCanceledException)
+                {
+                }
             }
 
             HttpClient client = httpClientFactory.CreateClient("ApiUpstream");

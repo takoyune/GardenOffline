@@ -1,56 +1,58 @@
 # GardenOffline
 
-Local offline server, BestHTTP cache auto-sync, and BepInEx redirect plugin for **Muv-Luv Girls Garden X** (Windows client).
+Local offline server, dual-source `.bin` scene sync, and BepInEx redirect plugin for **Muv-Luv Girls Garden X** (Windows client).
 
-> **Notice:** This repository contains source code and tooling only. Game binaries, `master_data.bin`, `.bundle` assets, and `.bin` episode scripts are excluded from git.
+> **Notice:** This repository contains source code and tooling only. Community `.bin` episode scripts live in **[GardenOffline-Scenes](https://github.com/takoyune/GardenOffline-Scenes)**.
 
 ---
 
-## What It Does
+## How the Two Syncs Work
 
-- **Unlock-All Offline Save:** Automatically unlocks all characters, items, memories, and episodes from your local `master_data.bin` into `data/private_save.json`.
-- **Automatic First-Run Cache Sync:** On startup, `private_server.exe` scans your PC's official BestHTTP cache:
-  ```
-  %USERPROFILE%\AppData\LocalLow\KMS\マブラヴ・ガールズガーデン\com.Tivadar.Best.HTTP.v3\LocalCache\Content\
-  ```
-  and automatically:
-  - Extracts any cached episode scripts as `{sceneId}.bin` into `cache\episode_scenes\`.
-  - Extracts `master_data.bin` if it is missing from your game folder.
-- **Full Offline UI & Gameplay:** Home, Students, Equipment/Modules, Gacha, Shop, Maze, Battle Sim, Arena, and Episode playback.
+Even if a new player has **zero characters** on their real account, `GardenOffline` unlocks every character, memory, and episode locally (`UnlockAllBuilder`), proxies public `.bundle` art/voices/BGM automatically, and uses **two automatic scene syncs**:
+
+1. **Sync 1 — Local / Real-Account Cache Sync (on Startup):**
+   - When `private_server.exe` starts, it scans your PC's official BestHTTP cache:
+     ```
+     %USERPROFILE%\AppData\LocalLow\KMS\マブラヴ・ガールズガーデン\com.Tivadar.Best.HTTP.v3\LocalCache\Content\
+     ```
+   - Any episode `.bin` files you have already read on your real account are automatically extracted into `<GameFolder>\cache\episode_scenes\{sceneId}.bin` (along with `master_data.bin` if missing).
+2. **Sync 2 — Community GitHub Scene Sync (On-Demand):**
+   - Whenever you open an episode in-game that is **not** in your local `cache\episode_scenes\`, `private_server.exe` automatically downloads `{sceneId}.bin` from **[GardenOffline-Scenes](https://github.com/takoyune/GardenOffline-Scenes)**, caches it locally in `cache\episode_scenes\`, and plays it immediately.
+
+*(You can change or disable Sync 2 in `appsettings.json` via `PrivateServer:CommunityScenesBaseUrl`.)*
 
 ---
 
 ## How to Install & Play (Step by Step)
 
 1. **Install BepInEx 6 (Unity IL2CPP win-x64):**
-   - Download the latest **`BepInEx-Unity.IL2CPP-win-x64`** build from:
+   - Download **`BepInEx-Unity.IL2CPP-win-x64`** from:
      https://builds.bepinex.dev/projects/bepinex_be
-   - Extract it into your game folder (the folder containing `muv_luv_girlsgardenx_cl.exe`).
+   - Extract it into your game folder (where `muv_luv_girlsgardenx_cl.exe` is).
 2. **Install GardenOffline:**
-   - Download **`GardenOffline-win-x64.zip`** from [Releases](https://github.com/takoyune/GardenOffline/releases).
-   - Extract it into the **same** game folder (it adds `private_server.exe`, `Play_GardenOffline.bat`, and `BepInEx/plugins/PrivateServerRedirect.dll`).
-3. **Run the official game at least once** (if you haven't already) so `master_data.bin` is in your local cache.
-4. **Launch:**
-   - Double-click **`Play_GardenOffline.bat`**.
-   - On first launch, `private_server.exe` imports your cached `.bin` scenes and `master_data.bin`, then starts the game offline.
-   - *(When you close the game, `Play_GardenOffline.bat` automatically disables `doorstop_config.ini` so you can still launch the official client normally.)*
+   - Download **`GardenOffline-win-x64.zip`** from [Releases](https://github.com/takoyune/GardenOffline/releases) and extract it into the **same** game folder.
+3. **Run the official game at least once** so `master_data.bin` is in your local cache.
+4. **Double-click `Play_GardenOffline.bat`:**
+   - Starts `private_server.exe`, runs Sync 1 on startup, enables `doorstop_config.ini`, and launches the game offline (with Sync 2 active for any uncached episodes).
+   - When you close the game, `Play_GardenOffline.bat` restores `doorstop_config.ini` (`enabled = false`) so you can still launch the official client normally.
 
 ---
 
-## How to Share or Import Episode `.bin` Files
+## How to Get & Upload Missing `.bin` Files
 
-### Where your downloaded `.bin` files are stored
-After running `Play_GardenOffline.bat` once, all extracted episode scripts are saved as `{sceneId}.bin` inside:
-```
-<GameFolder>\cache\episode_scenes\
-```
+Want to help complete the missing Memory (`40*`) and Special Memory (`50*`) scenes?
 
-### Sharing with friends / community
-- **Option A (Share extracted `.bin` files):** Copy or zip `{sceneId}.bin` files from `<GameFolder>\cache\episode_scenes\`. Anyone who receives them just drops them into their own `<GameFolder>\cache\episode_scenes\` folder.
-- **Option B (Share BestHTTP cache):** Zip **only** `%USERPROFILE%\AppData\LocalLow\KMS\マブラヴ・ガールズガーデン\com.Tivadar.Best.HTTP.v3\LocalCache\Content\` *(never include `Cookies\` or login files)*, and the receiver extracts it with:
-  ```powershell
-  python import_besthttp_scenes.py "path\to\friend_cache.zip"
-  ```
+1. **Get `.bin` files from your own read episodes:**
+   - Read the episode once on your real account in the official client, then run `Play_GardenOffline.bat` once.
+   - `private_server.exe` automatically extracts your read episodes into:
+     ```
+     <GameFolder>\cache\episode_scenes\{sceneId}.bin
+     ```
+   - *(Or extract from a friend's `LocalCache\Content\` zip with `python import_besthttp_scenes.py "path\to\cache.zip"` — never share `Cookies\` or login files.)*
+2. **Check which scenes are missing:**
+   - See [MISSING_SCENES.md](https://github.com/takoyune/GardenOffline-Scenes/blob/main/MISSING_SCENES.md).
+3. **Upload to GitHub:**
+   - Fork **[takoyune/GardenOffline-Scenes](https://github.com/takoyune/GardenOffline-Scenes)**, place the `{sceneId}.bin` files in `scenes/`, and open a **Pull Request**. Once merged, every `GardenOffline` user gets them automatically via Sync 2!
 
 ---
 

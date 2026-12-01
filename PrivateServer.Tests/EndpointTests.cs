@@ -31,7 +31,8 @@ public class EndpointTests : IDisposable
 
     private WebApplicationFactory<Program> CreateFactory(
         HttpMessageHandler? cdnHandler = null,
-        string? masterDataPath = null)
+        string? masterDataPath = null,
+        string? communityScenesBaseUrl = null)
     {
         string savePath = Path.Combine(_tempDir, "private_save.json");
         string cacheDir = Path.Combine(_tempDir, "cache");
@@ -47,6 +48,7 @@ public class EndpointTests : IDisposable
                     ["PrivateServer:SavePath"] = savePath,
                     ["PrivateServer:MasterDataPath"] = masterPath,
                     ["PrivateServer:CacheDir"] = cacheDir,
+                    ["PrivateServer:CommunityScenesBaseUrl"] = communityScenesBaseUrl ?? string.Empty,
                 });
             });
 
@@ -210,6 +212,35 @@ public class EndpointTests : IDisposable
         HttpResponseMessage cdnResp = await client.GetAsync("/cdn/production-private/local/scenes/10220101.bin");
         cdnResp.EnsureSuccessStatusCode();
         Assert.Equal(expectedSceneBytes, await cdnResp.Content.ReadAsByteArrayAsync());
+    }
+
+    [Fact]
+    public async Task EpisodeScenes_DownloadsFromCommunityBaseUrl_AndCachesLocally()
+    {
+        int calls = 0;
+        byte[] expectedSceneBytes = { 0x91, 0x95, 0x01, 0xCE, 0x00, 0x9B, 0xF7, 0x86 };
+        var stubHandler = new StubHttpMessageHandler(req =>
+        {
+            calls++;
+            Assert.Equal("https://community.example/scenes/10000101.bin", req.RequestUri!.ToString());
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(expectedSceneBytes),
+            };
+        });
+
+        using var factory = CreateFactory(stubHandler, communityScenesBaseUrl: "https://community.example/scenes/");
+        using var client = factory.CreateClient();
+
+        HttpResponseMessage first = await client.GetAsync("/api/episode/scenes/10000101/dataSource");
+        first.EnsureSuccessStatusCode();
+        var env1 = ApiEnvelope.Decode<object?[]>(await first.Content.ReadAsByteArrayAsync());
+        Assert.Equal("local/scenes/10000101.bin", env1.Result![0]?.ToString());
+
+        HttpResponseMessage second = await client.GetAsync("/api/episode/scenes/10000101/dataSource");
+        second.EnsureSuccessStatusCode();
+        Assert.Equal(1, calls);
+        Assert.Equal(expectedSceneBytes, await File.ReadAllBytesAsync(Path.Combine(_tempDir, "cache", "episode_scenes", "10000101.bin")));
     }
 
     [Fact]
