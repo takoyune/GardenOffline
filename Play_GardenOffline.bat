@@ -14,6 +14,21 @@ if not exist "muv_luv_girlsgardenx_cl.exe" (
     exit /b 1
 )
 
+if not exist "winhttp.dll" (
+    echo [ERROR] BepInEx 6 ^(IL2CPP win-x64^) is not installed in "%~dp0".
+    echo Please download BepInEx-Unity.IL2CPP-win-x64 from:
+    echo   https://builds.bepinex.dev/projects/bepinex_be
+    echo Extract it into this folder first, then run Play_GardenOffline.bat again.
+    pause
+    exit /b 1
+)
+
+if not exist "doorstop_config.ini" (
+    echo [ERROR] doorstop_config.ini not found. Please extract BepInEx 6 ^(IL2CPP win-x64^) into "%~dp0".
+    pause
+    exit /b 1
+)
+
 echo Stopping any previous private_server.exe...
 taskkill /IM private_server.exe /F >nul 2>&1
 

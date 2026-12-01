@@ -1,58 +1,65 @@
 # GardenOffline
 
-Local offline server and BepInEx redirect plugin for **Muv-Luv Girls Garden X** (Windows client).
+Local offline server, BestHTTP cache auto-sync, and BepInEx redirect plugin for **Muv-Luv Girls Garden X** (Windows client).
 
-> **Legal / Asset Notice:** This repository contains **source code and tooling only**. Game binaries, `master_data.bin`, `.bundle` assets, and `.bin` episode scripts are not included in git.
+> **Notice:** This repository contains source code and tooling only. Game binaries, `master_data.bin`, `.bundle` assets, and `.bin` episode scripts are excluded from git.
 
 ---
 
-## Features
+## What It Does
 
-- **Unlock-All Offline Save:** Automatically seeds all characters, items, memories, and episodes from your local `master_data.bin` into `data/private_save.json`.
-- **Automatic First-Run Cache Sync:** On startup, `private_server.exe` scans your PC's official BestHTTP cache (`%USERPROFILE%\AppData\LocalLow\KMS\マブラヴ・ガールズガーデン\com.Tivadar.Best.HTTP.v3\LocalCache\Content\`) and automatically:
+- **Unlock-All Offline Save:** Automatically unlocks all characters, items, memories, and episodes from your local `master_data.bin` into `data/private_save.json`.
+- **Automatic First-Run Cache Sync:** On startup, `private_server.exe` scans your PC's official BestHTTP cache:
+  ```
+  %USERPROFILE%\AppData\LocalLow\KMS\マブラヴ・ガールズガーデン\com.Tivadar.Best.HTTP.v3\LocalCache\Content\
+  ```
+  and automatically:
   - Extracts any cached episode scripts as `{sceneId}.bin` into `cache\episode_scenes\`.
   - Extracts `master_data.bin` if it is missing from your game folder.
-- **Full Offline UI & Gameplay Loops:** Supports Home, Students, Equipment/Modules, Gacha, Shop, Maze, Battle Sim, Arena, and Episode playback.
-- **Community `.bin` Importer (`import_besthttp_scenes.py`):** Easily import `{sceneId}.bin` episode scripts from a friend's shared `LocalCache\Content\` folder or `.zip`.
+- **Full Offline UI & Gameplay:** Home, Students, Equipment/Modules, Gacha, Shop, Maze, Battle Sim, Arena, and Episode playback.
 
 ---
 
-## Quick Start (Release Package)
+## How to Install & Play (Step by Step)
 
-1. Install **BepInEx 6 (IL2CPP)** into your game directory (where `muv_luv_girlsgardenx_cl.exe` lives).
-2. Download `GardenOffline-win-x64.zip` from **Releases** and extract it into your game directory.
-3. Make sure you have launched the official game at least once (so `master_data.bin` exists in your BestHTTP cache, or copy `master_data.bin` into the game directory).
-4. Double-click **`Play_GardenOffline.bat`**.
-   - On startup, `private_server.exe` will automatically sync your local BestHTTP `.bin` scenes and `master_data.bin`, then launch the game in offline mode.
-   - When you close the game, `Play_GardenOffline.bat` automatically restores `doorstop_config.ini` (`enabled = false`) so you can still launch the official client normally.
+1. **Install BepInEx 6 (Unity IL2CPP win-x64):**
+   - Download the latest **`BepInEx-Unity.IL2CPP-win-x64`** build from:
+     https://builds.bepinex.dev/projects/bepinex_be
+   - Extract it into your game folder (the folder containing `muv_luv_girlsgardenx_cl.exe`).
+2. **Install GardenOffline:**
+   - Download **`GardenOffline-win-x64.zip`** from [Releases](https://github.com/takoyune/GardenOffline/releases).
+   - Extract it into the **same** game folder (it adds `private_server.exe`, `Play_GardenOffline.bat`, and `BepInEx/plugins/PrivateServerRedirect.dll`).
+3. **Run the official game at least once** (if you haven't already) so `master_data.bin` is in your local cache.
+4. **Launch:**
+   - Double-click **`Play_GardenOffline.bat`**.
+   - On first launch, `private_server.exe` imports your cached `.bin` scenes and `master_data.bin`, then starts the game offline.
+   - *(When you close the game, `Play_GardenOffline.bat` automatically disables `doorstop_config.ini` so you can still launch the official client normally.)*
 
 ---
 
-## Sharing & Importing Episode `.bin` Files (Community)
+## How to Share or Import Episode `.bin` Files
 
-If you have read **Memory Episodes** (`40*`) or **Special Memory Episodes** (`50*`) on your own account and want to back them up or share them:
+### Where your downloaded `.bin` files are stored
+After running `Play_GardenOffline.bat` once, all extracted episode scripts are saved as `{sceneId}.bin` inside:
+```
+<GameFolder>\cache\episode_scenes\
+```
 
-1. Launch `Play_GardenOffline.bat` once—your read episodes are automatically extracted to `cache\episode_scenes\{sceneId}.bin`.
-2. Or share **only** your BestHTTP `LocalCache\Content\` folder (never share `Cookies\` or login/session files):
-   ```
-   %USERPROFILE%\AppData\LocalLow\KMS\マブラヴ・ガールズガーデン\com.Tivadar.Best.HTTP.v3\LocalCache\Content\
-   ```
-3. Another player can extract `.bin` files from that folder or `.zip` with:
-   ```powershell
-   python import_besthttp_scenes.py "path\to\friend_cache.zip"
-   ```
+### Sharing with friends / community
+- **Option A (Share extracted `.bin` files):** Copy or zip `{sceneId}.bin` files from `<GameFolder>\cache\episode_scenes\`. Anyone who receives them just drops them into their own `<GameFolder>\cache\episode_scenes\` folder.
+- **Option B (Share BestHTTP cache):** Zip **only** `%USERPROFILE%\AppData\LocalLow\KMS\マブラヴ・ガールズガーデン\com.Tivadar.Best.HTTP.v3\LocalCache\Content\` *(never include `Cookies\` or login files)*, and the receiver extracts it with:
+  ```powershell
+  python import_besthttp_scenes.py "path\to\friend_cache.zip"
+  ```
 
 ---
 
 ## Building from Source
 
-Requirements: **.NET 10 SDK**
+Requires **.NET 10 SDK**:
 
 ```powershell
-# Run unit & integration tests
 dotnet test PrivateServer.sln
-
-# Build Release zip in release/GardenOffline-win-x64.zip
 .\build_release.ps1
 ```
 
