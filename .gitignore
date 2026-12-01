@@ -8,7 +8,10 @@ release/
 *.suo
 
 # Runtime state, logs, and local game/cache files
-cache/
+cache/*
+!cache/episode_scenes/
+cache/episode_scenes/*
+!cache/episode_scenes/.gitkeep
 data/
 *.log
 private_save.json

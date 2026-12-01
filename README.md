@@ -6,6 +6,25 @@ Local offline server, dual-source `.bin` scene sync, and BepInEx redirect plugin
 
 ---
 
+## Folder Layout (Where Everything Goes)
+
+When extracted into your game folder (next to `muv_luv_girlsgardenx_cl.exe`):
+
+```text
+<GameFolder>/
+├── muv_luv_girlsgardenx_cl.exe
+├── private_server.exe
+├── Play_GardenOffline.bat
+├── BepInEx/plugins/PrivateServerRedirect.dll
+└── cache/
+    └── episode_scenes/    <-- Put or sync {sceneId}.bin files here
+```
+
+- **If you download `GardenOffline-Scenes` manually:** Copy the `.bin` files from `GardenOffline-Scenes/scenes/` into `<GameFolder>\cache\episode_scenes\`.
+- **Normally you don't need to download it manually** — Sync 2 below downloads missing scenes automatically!
+
+---
+
 ## How the Two Syncs Work
 
 Even if a new player has **zero characters** on their real account, `GardenOffline` unlocks every character, memory, and episode locally (`UnlockAllBuilder`), proxies public `.bundle` art/voices/BGM automatically, and uses **two automatic scene syncs**:
@@ -15,9 +34,10 @@ Even if a new player has **zero characters** on their real account, `GardenOffli
      ```
      %USERPROFILE%\AppData\LocalLow\KMS\マブラヴ・ガールズガーデン\com.Tivadar.Best.HTTP.v3\LocalCache\Content\
      ```
-   - Any episode `.bin` files you have already read on your real account are automatically extracted into `<GameFolder>\cache\episode_scenes\{sceneId}.bin` (along with `master_data.bin` if missing).
+   - *(Note: That BestHTTP folder stores hashed folders with `content.cache`, **not** `.bin` filenames.)*
+   - `private_server.exe` automatically finds the episode scripts inside `content.cache` and saves them as readable **`{sceneId}.bin`** files into **`<GameFolder>\cache\episode_scenes\`** (plus `master_data.bin` if missing).
 2. **Sync 2 — Community GitHub Scene Sync (On-Demand):**
-   - Whenever you open an episode in-game that is **not** in your local `cache\episode_scenes\`, `private_server.exe` automatically downloads `{sceneId}.bin` from **[GardenOffline-Scenes](https://github.com/takoyune/GardenOffline-Scenes)**, caches it locally in `cache\episode_scenes\`, and plays it immediately.
+   - Whenever you open an episode in-game that is **not** in `<GameFolder>\cache\episode_scenes\`, `private_server.exe` automatically downloads `{sceneId}.bin` from **[GardenOffline-Scenes](https://github.com/takoyune/GardenOffline-Scenes)**, saves it into `<GameFolder>\cache\episode_scenes\`, and plays it immediately.
 
 *(You can change or disable Sync 2 in `appsettings.json` via `PrivateServer:CommunityScenesBaseUrl`.)*
 
@@ -42,17 +62,17 @@ Even if a new player has **zero characters** on their real account, `GardenOffli
 
 Want to help complete the missing Memory (`40*`) and Special Memory (`50*`) scenes?
 
-1. **Get `.bin` files from your own read episodes:**
+1. **Convert your read episodes into `.bin` files:**
    - Read the episode once on your real account in the official client, then run `Play_GardenOffline.bat` once.
-   - `private_server.exe` automatically extracts your read episodes into:
+   - `private_server.exe` automatically converts BestHTTP `content.cache` into `{sceneId}.bin` files inside:
      ```
-     <GameFolder>\cache\episode_scenes\{sceneId}.bin
+     <GameFolder>\cache\episode_scenes\
      ```
    - *(Or extract from a friend's `LocalCache\Content\` zip with `python import_besthttp_scenes.py "path\to\cache.zip"` — never share `Cookies\` or login files.)*
 2. **Check which scenes are missing:**
    - See [MISSING_SCENES.md](https://github.com/takoyune/GardenOffline-Scenes/blob/main/MISSING_SCENES.md).
 3. **Upload to GitHub:**
-   - Fork **[takoyune/GardenOffline-Scenes](https://github.com/takoyune/GardenOffline-Scenes)**, place the `{sceneId}.bin` files in `scenes/`, and open a **Pull Request**. Once merged, every `GardenOffline` user gets them automatically via Sync 2!
+   - Fork **[takoyune/GardenOffline-Scenes](https://github.com/takoyune/GardenOffline-Scenes)**, place your missing `{sceneId}.bin` files from `<GameFolder>\cache\episode_scenes\` into `scenes/`, and open a **Pull Request**.
 
 ---
 
