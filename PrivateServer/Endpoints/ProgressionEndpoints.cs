@@ -129,7 +129,7 @@ public static class ProgressionEndpoints
                 if (idx >= 0)
                 {
                     CharacterRecord c = p.Characters[idx];
-                    p.Characters[idx] = c with { Rarity = Math.Min(6, c.Rarity + 1), CombatPower = c.CombatPower + 500 };
+                    p.Characters[idx] = c with { Rarity = Math.Min(14, c.Rarity + 1), CombatPower = c.CombatPower + 500 };
                     return new object?[] { SaveStore.ToTaggedCharacter(p.Characters[idx]) };
                 }
                 return Array.Empty<object?>();

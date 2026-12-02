@@ -336,10 +336,17 @@ public class InteractiveEndpointTests : IDisposable
         int baseCount = userDataEnv.Result!.Count(r => Convert.ToInt32(r[0]) == SaveStore.CharacterBaseObjectTag);
         Assert.True(baseCount >= 2, $"Expected all unlocked CharacterBases to remain emitted, got {baseCount}");
 
-        // 3. Rarity / Limit break returns updated Character (tag 40) in Present
-        HttpResponseMessage rarityResp = await client.PostAsync("/api/character/rarity/activate/100301", new ByteArrayContent(Array.Empty<byte>()));
-        rarityResp.EnsureSuccessStatusCode();
+        // 3. Rarity / Limit break returns updated Character (tag 40) in Present and advances past SSR+ (6) to UR (7)
+        HttpResponseMessage rarityResp = null!;
+        for (int i = 0; i < 4; i++)
+        {
+            rarityResp = await client.PostAsync("/api/character/rarity/activate/100301", new ByteArrayContent(Array.Empty<byte>()));
+            rarityResp.EnsureSuccessStatusCode();
+        }
         var rarityEnv = ApiEnvelope.Decode<object?[]>(await rarityResp.Content.ReadAsByteArrayAsync());
-        Assert.Single(Assert.IsType<object?[]>(rarityEnv.Present));
+        object?[] presentEntries = Assert.IsType<object?[]>(rarityEnv.Present);
+        Assert.Single(presentEntries);
+        SaveProfile updatedProfile = factory.Services.GetRequiredService<SaveStore>().GetProfile();
+        Assert.Equal(7, updatedProfile.Characters.First(c => c.CharacterMasterId == 100301L).Rarity);
     }
 }
