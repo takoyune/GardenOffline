@@ -27,6 +27,7 @@ New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
 
 Copy-Item (Join-Path $distDir "*") $stageDir -Recurse -Force -Exclude "data", "cache", "*.log", "private_save.json", "master_data.bin"
 Copy-Item (Join-Path $root "Play_GardenSandbox.bat") $stageDir -Force
+Copy-Item (Join-Path $root "Sync_Account_Scenes.bat") $stageDir -Force
 Copy-Item (Join-Path $root "README.md") $stageDir -Force
 Copy-Item (Join-Path $root "import_besthttp_scenes.py") $stageDir -Force
 

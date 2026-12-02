@@ -65,12 +65,9 @@ Even if a new player has **zero characters** on their real account, `GardenSandb
 
 Want to help complete the missing Memory (`40*`) and Special Memory (`50*`) scenes?
 
-1. **Convert your read episodes into `.bin` files:**
-   - Read the episode once on your real account in the official client, then run `Play_GardenSandbox.bat` once.
-   - `private_server.exe` automatically converts BestHTTP `content.cache` into `{sceneId}.bin` files inside:
-     ```
-     <GameFolder>\cache\episode_scenes\
-     ```
+1. **Convert your read episodes into `.bin` files (or download all owned unread scenes):**
+   - **Automatic (without opening every story):** Double-click **`Sync_Account_Scenes.bat`**. It asks for your explicit permission (`[y/N]`) to read your local Windows Registry session token (`HKCU\Software\KMS\マブラヴ・ガールズガーデン`), downloads every episode `.bin` your own account has unlocked into `cache\episode_scenes\`, and copies any scenes missing from `GardenSandbox-Scenes` into **`scenes_to_upload\`**. *(Your token is never saved or shared.)*
+   - **From BestHTTP cache:** Read the episode once in the official client, then run `Play_GardenSandbox.bat` once. `private_server.exe` converts BestHTTP `content.cache` into `{sceneId}.bin` inside `<GameFolder>\cache\episode_scenes\`.
    - *(Or extract from a friend's `LocalCache\Content\` zip with `python import_besthttp_scenes.py "path\to\cache.zip"` — never share `Cookies\` or login files.)*
 2. **Check which scenes are missing:**
    - See [MISSING_SCENES.md](https://github.com/takoyune/GardenSandbox-Scenes/blob/main/MISSING_SCENES.md).

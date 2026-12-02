@@ -65,12 +65,9 @@ Meskipun akun asli kamu masih baru (**belum punya karakter sama sekali**), `Gard
 
 Ingin membantu melengkapi Memory (`40*`) dan Special Memory (`50*`) yang belum ada?
 
-1. **Ubah episode yang sudah kamu baca menjadi file `.bin`:**
-   - Buka episode tersebut di game resmi pada akun aslimu, lalu jalankan `Play_GardenSandbox.bat` sekali.
-   - `private_server.exe` otomatis mengonversi `content.cache` menjadi file `{sceneId}.bin` di:
-     ```
-     <GameFolder>\cache\episode_scenes\
-     ```
+1. **Ambil file `.bin` dari akunmu (tanpa perlu buka cerita satu per satu):**
+   - **Otomatis (tanpa membuka cerita di game):** Klik 2x **`Sync_Account_Scenes.bat`**. Tool ini akan meminta izin (`[y/N]`) untuk membaca token sesi lokal dari Windows Registry (`HKCU\Software\KMS\マブラヴ・ガールズガーデン`), mengunduh semua `.bin` episode yang dimiliki akunmu ke `cache\episode_scenes\`, dan menyalin scene yang belum ada di `GardenSandbox-Scenes` ke folder **`scenes_to_upload\`**. *(Token tidak pernah disimpan atau dikirim ke mana pun.)*
+   - **Dari cache BestHTTP:** Buka episode tersebut di game resmi, lalu jalankan `Play_GardenSandbox.bat` sekali. `private_server.exe` otomatis mengonversi `content.cache` menjadi `{sceneId}.bin` di `<GameFolder>\cache\episode_scenes\`.
    - *(Atau ekstrak dari `.zip` folder `LocalCache\Content\` milik teman dengan `python import_besthttp_scenes.py "path\to\cache.zip"` — jangan pernah kirim folder `Cookies\` atau file login.)*
 2. **Cek daftar scene yang masih kurang:**
    - Lihat [MISSING_SCENES.md](https://github.com/takoyune/GardenSandbox-Scenes/blob/main/MISSING_SCENES.md).

@@ -52,6 +52,22 @@ if (!AppDomain.CurrentDomain.FriendlyName.Contains("testhost", StringComparison.
         app.Logger);
 }
 
+if (args.Any(a => string.Equals(a, "--sync-account", StringComparison.OrdinalIgnoreCase)))
+{
+    bool autoConsent = args.Any(a => string.Equals(a, "--yes", StringComparison.OrdinalIgnoreCase));
+    string scenesDir = Path.Combine(cacheRoot, "episode_scenes");
+    string uploadDir = Path.Combine(AppContext.BaseDirectory, "scenes_to_upload");
+    string? communityUrl = app.Configuration["PrivateServer:CommunityScenesBaseUrl"];
+    await AccountSceneSync.RunAsync(
+        masterPath,
+        scenesDir,
+        uploadDir,
+        () => OperatingSystem.IsWindows() ? AccountSceneSync.ReadErolabsAccessTokenFromRegistry() : null,
+        autoConsent: autoConsent,
+        communityScenesUrl: communityUrl);
+    return;
+}
+
 app.Use(async (context, next) =>
 {
     var sw = Stopwatch.StartNew();
