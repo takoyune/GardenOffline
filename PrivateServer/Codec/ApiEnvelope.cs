@@ -131,7 +131,7 @@ public static class ApiEnvelope
             fullReader.Skip();
             if (fullReader.End && len == 5)
             {
-                var arr = MessagePackSerializer.Deserialize<object?[]>(streamBytes, UncompressedOptions);
+                var arr = MessagePackSerializer.Deserialize<object?[]>(streamBytes, CompressedOptions);
                 object?[] errs = arr[0] as object?[] ?? Array.Empty<object?>();
                 T? res = arr[1] is null ? default : MessagePackSerializer.Deserialize<T>(
                     MessagePackSerializer.Serialize(arr[1], UncompressedOptions), UncompressedOptions);
@@ -155,7 +155,7 @@ public static class ApiEnvelope
         {
             return default;
         }
-        return MessagePackSerializer.Deserialize<TOut>(ref reader, UncompressedOptions);
+        return MessagePackSerializer.Deserialize<TOut>(ref reader, CompressedOptions);
     }
 
     private static ReadOnlyMemory<byte> UnwrapLz4BlockArrayIfPresent(ReadOnlyMemory<byte> payload)

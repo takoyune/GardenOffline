@@ -164,7 +164,8 @@ public static class AccountSceneSync
         string bearerToken;
         try
         {
-            (bearerToken, _) = await AuthenticateAsync(http, backendUrl.TrimEnd('/'), accessToken, ct);
+            string deviceId = ResolveDeviceId(scenesCacheDir);
+            (bearerToken, _) = await AuthenticateAsync(http, backendUrl.TrimEnd('/'), accessToken, deviceId, ct);
         }
         catch (Exception ex) when (ex is HttpRequestException || ex is TaskCanceledException || ex is InvalidOperationException)
         {
@@ -250,11 +251,9 @@ public static class AccountSceneSync
         HttpClient http,
         string backendUrl,
         string accessToken,
+        string deviceId,
         CancellationToken ct)
     {
-        string deviceId = Convert.ToHexString(
-            SHA1.HashData(Encoding.UTF8.GetBytes(Environment.MachineName)))
-            .ToLowerInvariant();
         byte[] authBody = MessagePackSerializer.Serialize(new object?[] { accessToken, deviceId }, MsgPackOpts);
         using var authReq = BuildApiRequest(HttpMethod.Post, $"{backendUrl}/api/Account/erolabs/auth", authBody, bearer: null);
         using HttpResponseMessage authResp = await http.SendAsync(authReq, ct);
@@ -301,6 +300,55 @@ public static class AccountSceneSync
 
         ApiResponse<object?[]> env = ApiEnvelope.Decode<object?[]>(await resp.Content.ReadAsByteArrayAsync(ct));
         return env.Result is { Length: > 0 } ? env.Result[0]?.ToString() : null;
+    }
+
+    public static string ResolveDeviceId(string scenesCacheDir)
+    {
+        string? envVar = Environment.GetEnvironmentVariable("MLGG_DEVICE_ID")?.Trim();
+        if (!string.IsNullOrEmpty(envVar))
+        {
+            return envVar;
+        }
+
+        string? cacheDir = Path.GetDirectoryName(Path.GetFullPath(scenesCacheDir));
+        if (!string.IsNullOrEmpty(cacheDir))
+        {
+            string cachedDeviceFile = Path.Combine(cacheDir, "device_id.txt");
+            if (File.Exists(cachedDeviceFile))
+            {
+                string fileVal = File.ReadAllText(cachedDeviceFile).Trim();
+                if (!string.IsNullOrEmpty(fileVal))
+                {
+                    return fileVal;
+                }
+            }
+        }
+
+        DirectoryInfo? dir = new DirectoryInfo(Directory.GetCurrentDirectory());
+        for (int i = 0; i < 4 && dir is not null; i++, dir = dir.Parent)
+        {
+            string dotEnv = Path.Combine(dir.FullName, ".env");
+            if (!File.Exists(dotEnv))
+            {
+                continue;
+            }
+
+            foreach (string line in File.ReadLines(dotEnv))
+            {
+                if (line.StartsWith("MLGG_DEVICE_ID=", StringComparison.Ordinal))
+                {
+                    string val = line["MLGG_DEVICE_ID=".Length..].Trim();
+                    if (!string.IsNullOrEmpty(val))
+                    {
+                        return val;
+                    }
+                }
+            }
+        }
+
+        return Convert.ToHexString(
+            SHA1.HashData(Encoding.UTF8.GetBytes(Environment.MachineName)))
+            .ToLowerInvariant();
     }
 
     private static HttpRequestMessage BuildApiRequest(HttpMethod method, string url, byte[]? body, string? bearer)

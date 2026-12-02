@@ -44,6 +44,8 @@ public sealed class Plugin : BasePlugin
 
         Log.LogInfo($"{PluginName}: '{PrivateServerFlag}' detected; installing HTTP redirect patches -> {LocalApiOrigin}");
 
+        SaveDeviceUniqueIdentifier();
+
         var harmony = new Harmony(PluginGuid);
         int patchedCount = 0;
 
@@ -52,6 +54,30 @@ public sealed class Plugin : BasePlugin
         patchedCount += PatchUnityWebRequest(harmony);
 
         Log.LogInfo($"{PluginName}: Applied {patchedCount} Harmony patch(es).");
+    }
+
+    private void SaveDeviceUniqueIdentifier()
+    {
+        try
+        {
+            Type? sysInfoType = FindTypeDirect("UnityEngine.SystemInfo")
+                ?? Type.GetType("UnityEngine.SystemInfo, UnityEngine.CoreModule");
+            PropertyInfo? prop = sysInfoType?.GetProperty("deviceUniqueIdentifier", BindingFlags.Public | BindingFlags.Static);
+            string? deviceId = prop?.GetValue(null) as string;
+            if (string.IsNullOrWhiteSpace(deviceId))
+            {
+                return;
+            }
+
+            string cacheDir = System.IO.Path.Combine(BepInEx.Paths.GameRootPath, "cache");
+            System.IO.Directory.CreateDirectory(cacheDir);
+            string outPath = System.IO.Path.Combine(cacheDir, "device_id.txt");
+            System.IO.File.WriteAllText(outPath, deviceId.Trim());
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning($"{PluginName}: Failed to cache deviceUniqueIdentifier: {ex.Message}");
+        }
     }
 
     private static Type? FindTypeDirect(params string[] fullNames)

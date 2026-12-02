@@ -1,4 +1,4 @@
-﻿# GardenSandbox
+# GardenSandbox
 
 **Bahasa:** [English](README.md) | **Bahasa Indonesia**
 
