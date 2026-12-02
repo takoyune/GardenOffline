@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$Configuration = "Release",
     [string]$OutZip = ""
 )
@@ -8,7 +8,7 @@ $root = $PSScriptRoot
 $distDir = Join-Path $root "dist"
 $releaseDir = Join-Path $root "release"
 if ([string]::IsNullOrWhiteSpace($OutZip)) {
-    $OutZip = Join-Path $releaseDir "GardenOffline-win-x64.zip"
+    $OutZip = Join-Path $releaseDir "GardenSandbox-win-x64.zip"
 }
 
 Write-Host "[1/4] Running PrivateServer.Tests..."
@@ -26,7 +26,7 @@ if (Test-Path $stageDir) { Remove-Item $stageDir -Recurse -Force }
 New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
 
 Copy-Item (Join-Path $distDir "*") $stageDir -Recurse -Force -Exclude "data", "cache", "*.log", "private_save.json", "master_data.bin"
-Copy-Item (Join-Path $root "Play_GardenOffline.bat") $stageDir -Force
+Copy-Item (Join-Path $root "Play_GardenSandbox.bat") $stageDir -Force
 Copy-Item (Join-Path $root "README.md") $stageDir -Force
 Copy-Item (Join-Path $root "import_besthttp_scenes.py") $stageDir -Force
 
