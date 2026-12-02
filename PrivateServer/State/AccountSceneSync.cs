@@ -2,6 +2,7 @@ using System.Collections;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Runtime.Versioning;
+using System.Security.Cryptography;
 using System.Text;
 using MessagePack;
 using MessagePack.Resolvers;
@@ -160,7 +161,16 @@ public static class AccountSceneSync
         using var http = handler is null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);
         http.Timeout = TimeSpan.FromSeconds(20);
 
-        (string bearerToken, _) = await AuthenticateAsync(http, backendUrl.TrimEnd('/'), accessToken, ct);
+        string bearerToken;
+        try
+        {
+            (bearerToken, _) = await AuthenticateAsync(http, backendUrl.TrimEnd('/'), accessToken, ct);
+        }
+        catch (Exception ex) when (ex is HttpRequestException || ex is TaskCanceledException || ex is InvalidOperationException)
+        {
+            output.WriteLine($"[ERROR] Could not connect/authenticate with {backendUrl}: {ex.Message}");
+            return new SyncReport(true, allSceneIds.Count, alreadyCached, 0, 0, 0);
+        }
 
         int downloaded = 0;
         int unavailable = 0;
@@ -242,13 +252,20 @@ public static class AccountSceneSync
         string accessToken,
         CancellationToken ct)
     {
-        string deviceId = Guid.NewGuid().ToString();
+        string deviceId = Convert.ToHexString(
+            SHA1.HashData(Encoding.UTF8.GetBytes(Environment.MachineName)))
+            .ToLowerInvariant();
         byte[] authBody = MessagePackSerializer.Serialize(new object?[] { accessToken, deviceId }, MsgPackOpts);
         using var authReq = BuildApiRequest(HttpMethod.Post, $"{backendUrl}/api/Account/erolabs/auth", authBody, bearer: null);
         using HttpResponseMessage authResp = await http.SendAsync(authReq, ct);
-        authResp.EnsureSuccessStatusCode();
+        byte[] authRespBytes = await authResp.Content.ReadAsByteArrayAsync(ct);
+        if (!authResp.IsSuccessStatusCode)
+        {
+            string errDetail = TryFormatEnvelopeError(authRespBytes) ?? $"HTTP {(int)authResp.StatusCode}";
+            throw new InvalidOperationException($"EROLABS auth failed ({(int)authResp.StatusCode}): {errDetail}");
+        }
 
-        ApiResponse<object?[]> authEnv = ApiEnvelope.Decode<object?[]>(await authResp.Content.ReadAsByteArrayAsync(ct));
+        ApiResponse<object?[]> authEnv = ApiEnvelope.Decode<object?[]>(authRespBytes);
         object?[] authResult = authEnv.Result ?? throw new InvalidOperationException("Empty EROLABS auth result.");
         object?[] accountToken = authResult[0] as object?[] ?? throw new InvalidOperationException("Missing accountToken.");
         string authBearer = accountToken[1]?.ToString() ?? throw new InvalidOperationException("Missing auth bearer token.");
@@ -289,9 +306,13 @@ public static class AccountSceneSync
     private static HttpRequestMessage BuildApiRequest(HttpMethod method, string url, byte[]? body, string? bearer)
     {
         var req = new HttpRequestMessage(method, url);
-        req.Headers.TryAddWithoutValidation("X-Client-Version", DefaultClientVersion);
-        req.Headers.TryAddWithoutValidation("X-Client-Key", DefaultClientKey);
+        req.Headers.TryAddWithoutValidation("Accept", "application/vnd.msgpack");
+        req.Headers.TryAddWithoutValidation("X-Request-Id", Guid.NewGuid().ToString());
         req.Headers.TryAddWithoutValidation("X-Platform", "erolabs");
+        req.Headers.TryAddWithoutValidation("X-Device", "client");
+        req.Headers.TryAddWithoutValidation("X-Rating", "adult");
+        req.Headers.TryAddWithoutValidation("x-client-version", DefaultClientVersion);
+        req.Headers.TryAddWithoutValidation("X-Client-Key", DefaultClientKey);
         req.Headers.TryAddWithoutValidation("X-Language", "en");
         if (!string.IsNullOrWhiteSpace(bearer))
         {
@@ -305,5 +326,28 @@ public static class AccountSceneSync
         }
 
         return req;
+    }
+
+    private static string? TryFormatEnvelopeError(byte[] bytes)
+    {
+        if (bytes.Length == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            ApiResponse<object?> env = ApiEnvelope.Decode<object?>(bytes);
+            if (env.Errors is { Length: > 0 })
+            {
+                return string.Join("; ", env.Errors.Select(e =>
+                    e is object?[] arr ? string.Join(": ", arr.Select(x => x?.ToString())) : e?.ToString()));
+            }
+        }
+        catch
+        {
+        }
+
+        return Encoding.UTF8.GetString(bytes);
     }
 }
