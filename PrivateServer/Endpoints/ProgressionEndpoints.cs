@@ -85,8 +85,9 @@ public static class ProgressionEndpoints
         app.MapPost("/api/character/levelups", async (HttpRequest req, SaveStore saveStore) =>
         {
             object?[] body = await MsgPackResults.ReadBodyArrayAsync(req);
-            saveStore.UpdateProfile(p =>
+            object?[] present = saveStore.UpdateProfile(p =>
             {
+                var updated = new List<object?>();
                 foreach (object? item in body)
                 {
                     object?[] row = MsgPackResults.ToArray(item);
@@ -95,97 +96,106 @@ public static class ProgressionEndpoints
                     if (charId is long cid && toLevel is int targetLv)
                     {
                         UpdateCharacterLevel(p, cid, targetLv);
+                        CharacterRecord? ch = p.Characters.FirstOrDefault(c => c.Id == cid || c.CharacterMasterId == cid);
+                        if (ch is not null) updated.Add(SaveStore.ToTaggedCharacter(ch));
                     }
                 }
-                return true;
+                return updated.ToArray();
             });
-            return MsgPackResults.Ok(MsgPackResults.Bool(true));
+            return MsgPackResults.Ok(MsgPackResults.Bool(true), present: present);
         });
 
         app.MapPost("/api/character/{uCharacterId:long}/levelup", (long uCharacterId, int? fromLevel, int? toLevel, SaveStore saveStore) =>
         {
-            saveStore.UpdateProfile(p =>
+            object?[] present = saveStore.UpdateProfile(p =>
             {
                 int idx = p.Characters.FindIndex(c => c.Id == uCharacterId || c.CharacterMasterId == uCharacterId);
                 if (idx >= 0)
                 {
                     int target = toLevel ?? (p.Characters[idx].Level + 1);
                     UpdateCharacterLevel(p, p.Characters[idx].Id, target);
+                    return new object?[] { SaveStore.ToTaggedCharacter(p.Characters[idx]) };
                 }
-                return true;
+                return Array.Empty<object?>();
             });
-            return MsgPackResults.Ok(MsgPackResults.Bool(true));
+            return MsgPackResults.Ok(MsgPackResults.Bool(true), present: present);
         });
 
         app.MapPost("/api/character/rarity/activate/{uCharacterId:long}", (long uCharacterId, SaveStore saveStore) =>
         {
-            saveStore.UpdateProfile(p =>
+            object?[] present = saveStore.UpdateProfile(p =>
             {
                 int idx = p.Characters.FindIndex(c => c.Id == uCharacterId || c.CharacterMasterId == uCharacterId);
                 if (idx >= 0)
                 {
                     CharacterRecord c = p.Characters[idx];
                     p.Characters[idx] = c with { Rarity = Math.Min(6, c.Rarity + 1), CombatPower = c.CombatPower + 500 };
+                    return new object?[] { SaveStore.ToTaggedCharacter(p.Characters[idx]) };
                 }
-                return true;
+                return Array.Empty<object?>();
             });
-            return MsgPackResults.Ok(MsgPackResults.Bool(true));
+            return MsgPackResults.Ok(MsgPackResults.Bool(true), present: present);
         });
 
         app.MapPost("/api/character/skills/{uCharacterId:long}/{mCharacterSkillId:long}/levelup", (long uCharacterId, long mCharacterSkillId, SaveStore saveStore) =>
         {
-            saveStore.UpdateProfile(p =>
+            object?[] present = saveStore.UpdateProfile(p =>
             {
                 int idx = p.CharacterSkills.FindIndex(s => s.CharacterSkillMasterId == mCharacterSkillId);
+                CharacterSkillRecord sk;
                 if (idx >= 0)
                 {
-                    p.CharacterSkills[idx] = p.CharacterSkills[idx] with { Level = p.CharacterSkills[idx].Level + 1 };
+                    sk = p.CharacterSkills[idx] with { Level = p.CharacterSkills[idx].Level + 1 };
+                    p.CharacterSkills[idx] = sk;
                 }
                 else
                 {
                     CharacterRecord? ch = p.Characters.FirstOrDefault(c => c.Id == uCharacterId || c.CharacterMasterId == uCharacterId);
                     long nextId = p.CharacterSkills.Count > 0 ? p.CharacterSkills.Max(s => s.Id) + 1 : 100001L;
-                    p.CharacterSkills.Add(new CharacterSkillRecord(nextId, ch?.CharacterMasterId ?? uCharacterId, mCharacterSkillId, 2));
+                    sk = new CharacterSkillRecord(nextId, ch?.CharacterMasterId ?? uCharacterId, mCharacterSkillId, 2);
+                    p.CharacterSkills.Add(sk);
                 }
-                return true;
+                return new object?[] { new object?[] { 55, new object?[] { sk.Id, sk.CharacterMasterId, sk.CharacterSkillMasterId, sk.Level } } };
             });
-            return MsgPackResults.Ok(MsgPackResults.Bool(true));
+            return MsgPackResults.Ok(MsgPackResults.Bool(true), present: present);
         });
 
         app.MapPost("/api/character/{uCharacterId:long}/operatingSystem/levelUp", (long uCharacterId, SaveStore saveStore) =>
         {
-            saveStore.UpdateProfile(p =>
+            object?[] present = saveStore.UpdateProfile(p =>
             {
                 int idx = p.Characters.FindIndex(c => c.Id == uCharacterId || c.CharacterMasterId == uCharacterId);
                 if (idx >= 0)
                 {
                     CharacterRecord c = p.Characters[idx];
                     p.Characters[idx] = c with { OperatingSystemLevel = c.OperatingSystemLevel + 1, CombatPower = c.CombatPower + 120 };
+                    return new object?[] { SaveStore.ToTaggedCharacter(p.Characters[idx]) };
                 }
-                return true;
+                return Array.Empty<object?>();
             });
-            return MsgPackResults.Ok(MsgPackResults.Bool(true));
+            return MsgPackResults.Ok(MsgPackResults.Bool(true), present: present);
         });
 
         app.MapPost("/api/character/{uCharacterId:long}/levelReset", (long uCharacterId, SaveStore saveStore) =>
         {
-            saveStore.UpdateProfile(p =>
+            object?[] present = saveStore.UpdateProfile(p =>
             {
                 int idx = p.Characters.FindIndex(c => c.Id == uCharacterId || c.CharacterMasterId == uCharacterId);
                 if (idx >= 0)
                 {
                     p.Characters[idx] = p.Characters[idx] with { Level = 1 };
+                    return new object?[] { SaveStore.ToTaggedCharacter(p.Characters[idx]) };
                 }
-                return true;
+                return Array.Empty<object?>();
             });
-            return MsgPackResults.Ok(Array.Empty<object?[]>());
+            return MsgPackResults.Ok(Array.Empty<object?[]>(), present: present);
         });
 
         app.MapPost("/api/characters/{uCharacterId:long}/present", async (long uCharacterId, HttpRequest req, SaveStore saveStore) =>
         {
             object?[] body = await MsgPackResults.ReadBodyArrayAsync(req);
             object?[] presents = body.Length > 0 ? MsgPackResults.ToArray(body[0]) : Array.Empty<object?>();
-            saveStore.UpdateProfile(p =>
+            object?[] present = saveStore.UpdateProfile(p =>
             {
                 int totalQty = 0;
                 foreach (object? gift in presents)
@@ -210,10 +220,11 @@ public static class ProgressionEndpoints
                         AffectionLevel = Math.Min(30, c.AffectionLevel + Math.Max(1, totalQty)),
                         AffectionLevelPoint = c.AffectionLevelPoint + gainedPts,
                     };
+                    return new object?[] { SaveStore.ToTaggedCharacter(p.Characters[idx]) };
                 }
-                return true;
+                return Array.Empty<object?>();
             });
-            return MsgPackResults.Ok(MsgPackResults.Bool(true));
+            return MsgPackResults.Ok(MsgPackResults.Bool(true), present: present);
         });
 
         app.MapPost("/api/character/costume", async (HttpRequest req, SaveStore saveStore) =>
@@ -222,27 +233,30 @@ public static class ProgressionEndpoints
             long? baseId = body.Length > 0 ? MsgPackResults.ToNullableLong(body[0]) : null;
             long? costumeCharId = body.Length > 1 ? MsgPackResults.ToNullableLong(body[1]) : null;
             long? extId = body.Length > 2 ? MsgPackResults.ToNullableLong(body[2]) : null;
+            object?[] present = Array.Empty<object?>();
             if (baseId is long bid && costumeCharId is long ccid)
             {
-                saveStore.UpdateProfile(p =>
+                present = saveStore.UpdateProfile(p =>
                 {
                     int idx = p.CharacterBases.FindIndex(cb => cb.CharacterBaseMasterId == bid);
+                    CharacterBaseRecord rec = new(bid, bid, ccid, extId);
                     if (idx >= 0)
                     {
-                        p.CharacterBases[idx] = p.CharacterBases[idx] with
+                        rec = p.CharacterBases[idx] with
                         {
                             CostumeCharacterMasterId = ccid,
                             CostumeCharacterExtensionMasterId = extId,
                         };
+                        p.CharacterBases[idx] = rec;
                     }
                     else
                     {
-                        p.CharacterBases.Add(new CharacterBaseRecord(bid, bid, ccid, extId));
+                        p.CharacterBases.Add(rec);
                     }
-                    return true;
+                    return new object?[] { SaveStore.ToTaggedCharacterBase(rec) };
                 });
             }
-            return MsgPackResults.Ok(MsgPackResults.Bool(true));
+            return MsgPackResults.Ok(MsgPackResults.Bool(true), present: present);
         });
 
         app.MapPost("/api/characters/change-view", async (HttpRequest req, SaveStore saveStore) =>
@@ -349,51 +363,58 @@ public static class ProgressionEndpoints
     {
         app.MapPost("/api/actuators/{mActuatorId:long}/levelUp", (long mActuatorId, SaveStore saveStore) =>
         {
-            saveStore.UpdateProfile(p =>
+            object?[] present = saveStore.UpdateProfile(p =>
             {
                 int idx = p.Actuators.FindIndex(a => a.ActuatorMasterId == mActuatorId || a.Id == mActuatorId);
+                ActuatorRecord act;
                 if (idx >= 0)
                 {
-                    p.Actuators[idx] = p.Actuators[idx] with { Level = p.Actuators[idx].Level + 1 };
+                    act = p.Actuators[idx] with { Level = p.Actuators[idx].Level + 1 };
+                    p.Actuators[idx] = act;
                 }
                 else
                 {
                     long nextId = p.Actuators.Count > 0 ? p.Actuators.Max(a => a.Id) + 1 : 40001L;
-                    p.Actuators.Add(new ActuatorRecord(nextId, mActuatorId, 2));
+                    act = new ActuatorRecord(nextId, mActuatorId, 2);
+                    p.Actuators.Add(act);
                 }
-                return true;
+                return new object?[] { new object?[] { 33, new object?[] { act.Id, act.ActuatorMasterId, act.Level } } };
             });
-            return MsgPackResults.Ok(MsgPackResults.Bool(true));
+            return MsgPackResults.Ok(MsgPackResults.Bool(true), present: present);
         });
 
         app.MapPost("/api/modules/{moduleId:long}/level-up", (long moduleId, int? toLevel, SaveStore saveStore) =>
         {
-            saveStore.UpdateProfile(p =>
+            object?[] present = saveStore.UpdateProfile(p =>
             {
                 int idx = p.Modules.FindIndex(m => m.Id == moduleId);
                 if (idx >= 0)
                 {
                     ModuleRecord m = p.Modules[idx];
-                    p.Modules[idx] = m with { Level = Math.Max(m.Level + 1, toLevel ?? (m.Level + 1)) };
+                    ModuleRecord updated = m with { Level = Math.Max(m.Level + 1, toLevel ?? (m.Level + 1)) };
+                    p.Modules[idx] = updated;
+                    return new object?[] { new object?[] { 225, new object?[] { updated.Id, updated.CharacterId, updated.ModuleMasterId, updated.Tier, updated.Level } } };
                 }
-                return true;
+                return Array.Empty<object?>();
             });
-            return MsgPackResults.Ok(MsgPackResults.Bool(true));
+            return MsgPackResults.Ok(MsgPackResults.Bool(true), present: present);
         });
 
         app.MapPost("/api/modules/{moduleId:long}/tier-up", (long moduleId, SaveStore saveStore) =>
         {
-            saveStore.UpdateProfile(p =>
+            object?[] present = saveStore.UpdateProfile(p =>
             {
                 int idx = p.Modules.FindIndex(m => m.Id == moduleId);
                 if (idx >= 0)
                 {
                     ModuleRecord m = p.Modules[idx];
-                    p.Modules[idx] = m with { Tier = m.Tier + 1 };
+                    ModuleRecord updated = m with { Tier = m.Tier + 1 };
+                    p.Modules[idx] = updated;
+                    return new object?[] { new object?[] { 225, new object?[] { updated.Id, updated.CharacterId, updated.ModuleMasterId, updated.Tier, updated.Level } } };
                 }
-                return true;
+                return Array.Empty<object?>();
             });
-            return MsgPackResults.Ok(MsgPackResults.Bool(true));
+            return MsgPackResults.Ok(MsgPackResults.Bool(true), present: present);
         });
 
         app.MapPost("/api/modules/gears/customAndLockSetting", () =>

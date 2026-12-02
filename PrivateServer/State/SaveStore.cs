@@ -184,32 +184,20 @@ public sealed class SaveStore
     {
         foreach (CharacterRecord ch in _profile.Characters)
         {
-            // Character (tag 40): 10-element positional array
-            AddTagged(objects, CharacterObjectTag,
-                ch.Id,
-                ch.CharacterMasterId,
-                ch.Rarity,
-                ch.Level,
-                ch.AffectionLevel,
-                ch.AffectionLevelPoint,
-                ch.OperatingSystemLevel,
-                ch.CombatPower,
-                ch.ViewExSkillCharacterMasterId,
-                ch.ViewCockpitCharacterMasterId);
+            objects.Add(ToTaggedCharacter(ch));
         }
 
-        if (_profile.CharacterBases.Count > 0)
+        var emittedBases = new HashSet<long>();
+        foreach (CharacterBaseRecord cb in _profile.CharacterBases)
         {
-            foreach (CharacterBaseRecord cb in _profile.CharacterBases)
-            {
-                AddTagged(objects, CharacterBaseObjectTag, cb.Id, cb.CharacterBaseMasterId, cb.CostumeCharacterMasterId, cb.CostumeCharacterExtensionMasterId);
-            }
+            emittedBases.Add(cb.CharacterBaseMasterId);
+            objects.Add(ToTaggedCharacterBase(cb));
         }
-        else
+
+        foreach (long baseId in _profile.UnlockedCharacterBaseIds)
         {
-            foreach (long baseId in _profile.UnlockedCharacterBaseIds)
+            if (emittedBases.Add(baseId))
             {
-                // CharacterBase (tag 119): 4-element positional array
                 AddTagged(objects, CharacterBaseObjectTag, baseId, baseId, null, null);
             }
         }
@@ -311,10 +299,7 @@ public sealed class SaveStore
         {
             foreach (HomeBackgroundSlotRecord s in _profile.HomeBackgroundSlots)
             {
-                AddTagged(objects, 3,
-                    s.Id, s.Slot, s.Type, s.HomeBackgroundMasterId, s.CharacterMasterId1,
-                    s.CharacterMasterJson1, s.CharacterMasterId2, s.CharacterMasterJson2,
-                    s.MemoryMasterId, s.HomeScenarioMasterId, s.IsAdult, s.HomeIllustrationMasterId);
+                objects.Add(ToTaggedHomeBackgroundSlot(s));
             }
         }
         else
@@ -530,6 +515,56 @@ public sealed class SaveStore
             AddTagged(objects, 180, fl.Id, fl.FlashMasterId, fl.CloseDateTime); // Flash
         }
     }
+
+    public static object?[] ToTaggedCharacter(CharacterRecord ch) => new object?[]
+    {
+        CharacterObjectTag,
+        new object?[]
+        {
+            ch.Id,
+            ch.CharacterMasterId,
+            ch.Rarity,
+            ch.Level,
+            ch.AffectionLevel,
+            ch.AffectionLevelPoint,
+            ch.OperatingSystemLevel,
+            ch.CombatPower,
+            ch.ViewExSkillCharacterMasterId,
+            ch.ViewCockpitCharacterMasterId,
+        },
+    };
+
+    public static object?[] ToTaggedCharacterBase(CharacterBaseRecord cb) => new object?[]
+    {
+        CharacterBaseObjectTag,
+        new object?[]
+        {
+            cb.Id,
+            cb.CharacterBaseMasterId,
+            cb.CostumeCharacterMasterId,
+            cb.CostumeCharacterExtensionMasterId,
+        },
+    };
+
+    public static object?[] ToTaggedHomeBackgroundSlot(HomeBackgroundSlotRecord s) => new object?[]
+    {
+        3,
+        new object?[]
+        {
+            s.Id,
+            s.Slot,
+            s.Type,
+            s.HomeBackgroundMasterId,
+            s.CharacterMasterId1,
+            s.CharacterMasterJson1,
+            s.CharacterMasterId2,
+            s.CharacterMasterJson2,
+            s.MemoryMasterId,
+            s.HomeScenarioMasterId,
+            s.IsAdult,
+            s.HomeIllustrationMasterId,
+        },
+    };
 
     private static void AddTagged(List<object?[]> objects, int tag, params object?[] payload)
     {

@@ -370,9 +370,10 @@ public static class EconomyAndActivityEndpoints
         {
             object?[] body = await MsgPackResults.ReadBodyArrayAsync(req);
             object?[] slotParams = body.Length > 0 ? MsgPackResults.ToArray(body[0]) : Array.Empty<object?>();
-            saveStore.UpdateProfile(p =>
+            object?[] present = saveStore.UpdateProfile(p =>
             {
                 EnsureHomeSlotsSeeded(p);
+                var updated = new List<object?>();
                 foreach (object? raw in slotParams)
                 {
                     object?[] sp = MsgPackResults.ToArray(raw);
@@ -393,10 +394,11 @@ public static class EconomyAndActivityEndpoints
                     var record = new HomeBackgroundSlotRecord(10010L + slotNum, slotNum, type, bgId, c1, j1, c2, j2, mem, scen, isAdult, illust);
                     if (idx >= 0) p.HomeBackgroundSlots[idx] = record;
                     else p.HomeBackgroundSlots.Add(record);
+                    updated.Add(SaveStore.ToTaggedHomeBackgroundSlot(record));
                 }
-                return true;
+                return updated.ToArray();
             });
-            return MsgPackResults.Ok(MsgPackResults.Bool(true));
+            return MsgPackResults.Ok(MsgPackResults.Bool(true), present: present);
         });
 
         app.MapPost("/api/home/background/unlock", async (HttpRequest req, SaveStore saveStore) =>

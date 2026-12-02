@@ -13,9 +13,9 @@ internal static class MsgPackResults
     private static readonly MessagePackSerializerOptions ContractlessOptions =
         MessagePackSerializerOptions.Standard.WithResolver(ContractlessStandardResolver.Instance);
 
-    public static IResult Ok<T>(T result)
+    public static IResult Ok<T>(T result, object?[]? present = null, object?[]? deleted = null)
     {
-        byte[] bytes = ApiEnvelope.Encode(ApiResponse<T>.Ok(result));
+        byte[] bytes = ApiEnvelope.Encode(ApiResponse<T>.Ok(result, present: present, deleted: deleted));
         return Results.Bytes(bytes, "application/vnd.msgpack");
     }
 
@@ -46,7 +46,7 @@ internal static class MsgPackResults
             return Array.Empty<object?>();
         }
 
-        object? decoded = MessagePackSerializer.Deserialize<object?>(bytes, ContractlessOptions);
+        object? decoded = MessagePackSerializer.Deserialize<object?>(bytes, ApiEnvelope.CompressedOptions);
         return ToArray(decoded);
     }
 

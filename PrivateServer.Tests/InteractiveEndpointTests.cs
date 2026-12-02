@@ -296,4 +296,50 @@ public class InteractiveEndpointTests : IDisposable
             Assert.Equal(new long[] { 2L, 5L }, bgmEnv.Result);
         }
     }
+
+    [Fact]
+    public async Task HomeBgLz4_CostumeMerge_AndRarityPresent_WorkEndToEnd()
+    {
+        string savePath = Path.Combine(_tempDir, "present_save.json");
+        string masterPath = TestHelpers.WriteDefaultGachaMasterData(Path.Combine(_tempDir, "master_present.bin"));
+
+        using var factory = CreateFactory(masterPath, savePath);
+        using var client = factory.CreateClient();
+
+        // 1. Lz4BlockArray (ExtType 0x62) compressed request body on /api/home/background/configuration
+        object?[] homeBgPayload =
+        {
+            new object?[]
+            {
+                new object?[] { 1, 2, 1L, 100301L, "{}", null, null, null, null, true, null }
+            }
+        };
+        byte[] lz4Body = MessagePack.MessagePackSerializer.Serialize(
+            homeBgPayload,
+            ApiEnvelope.CompressedOptions);
+        using var lz4Content = new ByteArrayContent(lz4Body);
+        lz4Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/vnd.msgpack");
+        HttpResponseMessage homeResp = await client.PostAsync("/api/home/background/configuration", lz4Content);
+        homeResp.EnsureSuccessStatusCode();
+        var homeEnv = ApiEnvelope.Decode<object?[]>(await homeResp.Content.ReadAsByteArrayAsync());
+        Assert.NotEmpty(Assert.IsType<object?[]>(homeEnv.Present));
+
+        // 2. Costume update returns CharacterBase (tag 119) in Present AND keeps all UnlockedCharacterBaseIds in /api/data/user
+        HttpResponseMessage costumeResp = await PostMsgPackAsync(client, "/api/character/costume", new object?[] { 100L, 100301L, null });
+        costumeResp.EnsureSuccessStatusCode();
+        var costumeEnv = ApiEnvelope.Decode<object?[]>(await costumeResp.Content.ReadAsByteArrayAsync());
+        Assert.Single(Assert.IsType<object?[]>(costumeEnv.Present));
+
+        HttpResponseMessage userDataResp = await client.GetAsync("/api/data/user");
+        userDataResp.EnsureSuccessStatusCode();
+        var userDataEnv = ApiEnvelope.Decode<object?[][]>(await userDataResp.Content.ReadAsByteArrayAsync());
+        int baseCount = userDataEnv.Result!.Count(r => Convert.ToInt32(r[0]) == SaveStore.CharacterBaseObjectTag);
+        Assert.True(baseCount >= 2, $"Expected all unlocked CharacterBases to remain emitted, got {baseCount}");
+
+        // 3. Rarity / Limit break returns updated Character (tag 40) in Present
+        HttpResponseMessage rarityResp = await client.PostAsync("/api/character/rarity/activate/100301", new ByteArrayContent(Array.Empty<byte>()));
+        rarityResp.EnsureSuccessStatusCode();
+        var rarityEnv = ApiEnvelope.Decode<object?[]>(await rarityResp.Content.ReadAsByteArrayAsync());
+        Assert.Single(Assert.IsType<object?[]>(rarityEnv.Present));
+    }
 }
