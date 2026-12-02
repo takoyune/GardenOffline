@@ -586,7 +586,9 @@ public sealed class SaveStore
                 bool modified;
                 SaveProfile loaded = LoadAndSanitizeSnapshot(rawJson, out modified);
 
-                if (masterPkg is not null && NeedsMasterHydration(loaded))
+                if (masterPkg is not null &&
+                    (NeedsMasterHydration(loaded) ||
+                     !string.Equals(loaded.MasterDataVersion, masterPkg.Version, StringComparison.Ordinal)))
                 {
                     loaded.MasterDataVersion = masterPkg.Version;
                     UnlockAllBuilder.PopulateFromObjects(loaded, masterPkg.Objects);
