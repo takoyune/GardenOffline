@@ -182,23 +182,34 @@ public sealed class SaveStore
 
     private void AppendCharacterAndStoryObjects(List<object?[]> objects, DateTimeOffset nowUtc)
     {
+        var defaultCostumeByBase = new Dictionary<long, long>();
         foreach (CharacterRecord ch in _profile.Characters)
         {
             objects.Add(ToTaggedCharacter(ch));
+            if (ch.CharacterBaseId > 0 && !defaultCostumeByBase.ContainsKey(ch.CharacterBaseId))
+            {
+                defaultCostumeByBase[ch.CharacterBaseId] = ch.CharacterMasterId;
+            }
         }
 
         var emittedBases = new HashSet<long>();
         foreach (CharacterBaseRecord cb in _profile.CharacterBases)
         {
             emittedBases.Add(cb.CharacterBaseMasterId);
-            objects.Add(ToTaggedCharacterBase(cb));
+            long costumeId = cb.CostumeCharacterMasterId > 0
+                ? cb.CostumeCharacterMasterId
+                : (defaultCostumeByBase.TryGetValue(cb.CharacterBaseMasterId, out long fallbackCostume)
+                    ? fallbackCostume
+                    : 0L);
+            objects.Add(ToTaggedCharacterBase(cb with { CostumeCharacterMasterId = costumeId }));
         }
 
         foreach (long baseId in _profile.UnlockedCharacterBaseIds)
         {
             if (emittedBases.Add(baseId))
             {
-                AddTagged(objects, CharacterBaseObjectTag, baseId, baseId, null, null);
+                long? defaultCostume = defaultCostumeByBase.TryGetValue(baseId, out long cid) ? cid : null;
+                AddTagged(objects, CharacterBaseObjectTag, baseId, baseId, defaultCostume, null);
             }
         }
 

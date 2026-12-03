@@ -333,8 +333,13 @@ public class InteractiveEndpointTests : IDisposable
         HttpResponseMessage userDataResp = await client.GetAsync("/api/data/user");
         userDataResp.EnsureSuccessStatusCode();
         var userDataEnv = ApiEnvelope.Decode<object?[][]>(await userDataResp.Content.ReadAsByteArrayAsync());
-        int baseCount = userDataEnv.Result!.Count(r => Convert.ToInt32(r[0]) == SaveStore.CharacterBaseObjectTag);
-        Assert.True(baseCount >= 2, $"Expected all unlocked CharacterBases to remain emitted, got {baseCount}");
+        var baseRows = userDataEnv.Result!.Where(r => Convert.ToInt32(r[0]) == SaveStore.CharacterBaseObjectTag).ToList();
+        Assert.True(baseRows.Count >= 2, $"Expected all unlocked CharacterBases to remain emitted, got {baseRows.Count}");
+        Assert.All(baseRows, row =>
+        {
+            object?[] dto = Assert.IsType<object?[]>(row[1]);
+            Assert.NotNull(dto[2]); // CostumeCharacterMasterId populated so Character Portal renders every girl
+        });
 
         // 3. Rarity / Limit break returns updated Character (tag 40) in Present and advances past SSR+ (6) to UR (7)
         HttpResponseMessage rarityResp = null!;
