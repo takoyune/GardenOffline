@@ -173,6 +173,7 @@ public static class AccountSceneSync
             return new SyncReport(true, allSceneIds.Count, alreadyCached, 0, 0, 0);
         }
 
+        output.WriteLine($"Authenticated! Checking {missingLocally.Count} missing scene(s) on your account...");
         int downloaded = 0;
         int unavailable = 0;
         int exported = 0;
@@ -180,60 +181,63 @@ public static class AccountSceneSync
         for (int i = 0; i < missingLocally.Count; i++)
         {
             long sceneId = missingLocally[i];
+            bool gotScene = false;
             string? relPath = await TryGetSceneDataSourceAsync(http, backendUrl.TrimEnd('/'), bearerToken, sceneId, ct);
-            if (string.IsNullOrWhiteSpace(relPath))
+            if (!string.IsNullOrWhiteSpace(relPath))
             {
-                unavailable++;
-                continue;
-            }
+                string cdnUrl = relPath.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+                    ? relPath
+                    : privateCdnUrl.TrimEnd('/') + "/" + relPath.TrimStart('/');
 
-            string cdnUrl = relPath.StartsWith("http", StringComparison.OrdinalIgnoreCase)
-                ? relPath
-                : privateCdnUrl.TrimEnd('/') + "/" + relPath.TrimStart('/');
-
-            using HttpResponseMessage binResp = await http.GetAsync(cdnUrl, ct);
-            if (!binResp.IsSuccessStatusCode)
-            {
-                unavailable++;
-                continue;
-            }
-
-            byte[] bytes = await binResp.Content.ReadAsByteArrayAsync(ct);
-            if (bytes.Length == 0)
-            {
-                unavailable++;
-                continue;
-            }
-
-            string destPath = Path.Combine(scenesCacheDir, $"{sceneId}.bin");
-            string tmpPath = destPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            await File.WriteAllBytesAsync(tmpPath, bytes, ct);
-            File.Move(tmpPath, destPath, overwrite: true);
-            downloaded++;
-
-            if (!string.IsNullOrWhiteSpace(communityScenesUrl))
-            {
-                string checkUrl = communityScenesUrl.TrimEnd('/') + "/" + sceneId + ".bin";
-                try
+                using HttpResponseMessage binResp = await http.GetAsync(cdnUrl, ct);
+                if (binResp.IsSuccessStatusCode)
                 {
-                    using var headReq = new HttpRequestMessage(HttpMethod.Head, checkUrl);
-                    using HttpResponseMessage headResp = await http.SendAsync(headReq, ct);
-                    if (headResp.StatusCode == HttpStatusCode.NotFound)
+                    byte[] bytes = await binResp.Content.ReadAsByteArrayAsync(ct);
+                    if (bytes.Length > 0)
                     {
-                        Directory.CreateDirectory(scenesToUploadDir);
-                        await File.WriteAllBytesAsync(Path.Combine(scenesToUploadDir, $"{sceneId}.bin"), bytes, ct);
-                        exported++;
+                        string destPath = Path.Combine(scenesCacheDir, $"{sceneId}.bin");
+                        string tmpPath = destPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                        await File.WriteAllBytesAsync(tmpPath, bytes, ct);
+                        File.Move(tmpPath, destPath, overwrite: true);
+                        downloaded++;
+                        gotScene = true;
+
+                        bool exportedNew = false;
+                        if (!string.IsNullOrWhiteSpace(communityScenesUrl))
+                        {
+                            string checkUrl = communityScenesUrl.TrimEnd('/') + "/" + sceneId + ".bin";
+                            try
+                            {
+                                using var headReq = new HttpRequestMessage(HttpMethod.Head, checkUrl);
+                                using HttpResponseMessage headResp = await http.SendAsync(headReq, ct);
+                                if (headResp.StatusCode == HttpStatusCode.NotFound)
+                                {
+                                    Directory.CreateDirectory(scenesToUploadDir);
+                                    await File.WriteAllBytesAsync(Path.Combine(scenesToUploadDir, $"{sceneId}.bin"), bytes, ct);
+                                    exported++;
+                                    exportedNew = true;
+                                }
+                            }
+                            catch
+                            {
+                                // Non-fatal if offline/rate-limited while checking community repo
+                            }
+                        }
+
+                        string uploadTag = exportedNew ? " [NEW for GardenSandbox-Scenes]" : "";
+                        output.WriteLine($"  [+] [{i + 1}/{missingLocally.Count}] Downloaded {sceneId}.bin ({Math.Max(1, bytes.Length / 1024)} KB){uploadTag}");
                     }
                 }
-                catch
-                {
-                    // Non-fatal if offline/rate-limited while checking community repo
-                }
             }
 
-            if ((i + 1) % 50 == 0 || i + 1 == missingLocally.Count)
+            if (!gotScene)
             {
-                output.WriteLine($"Progress {i + 1}/{missingLocally.Count}: downloaded={downloaded}, unavailable={unavailable}");
+                unavailable++;
+            }
+
+            if (i == 0 || (i + 1) % 10 == 0 || i + 1 == missingLocally.Count)
+            {
+                output.WriteLine($"  [...] Loading {i + 1}/{missingLocally.Count} | downloaded={downloaded}, unavailable={unavailable}");
             }
         }
 
@@ -261,7 +265,10 @@ public static class AccountSceneSync
         if (!authResp.IsSuccessStatusCode)
         {
             string errDetail = TryFormatEnvelopeError(authRespBytes) ?? $"HTTP {(int)authResp.StatusCode}";
-            throw new InvalidOperationException($"EROLABS auth failed ({(int)authResp.StatusCode}): {errDetail}");
+            string hint = authResp.StatusCode == HttpStatusCode.BadRequest
+                ? " If cache\\device_id.txt does not exist yet, launch Play_GardenSandbox.bat once first (so GardenSandbox records your Unity device ID) and try again."
+                : string.Empty;
+            throw new InvalidOperationException($"EROLABS auth failed ({(int)authResp.StatusCode}): {errDetail}.{hint}");
         }
 
         ApiResponse<object?[]> authEnv = ApiEnvelope.Decode<object?[]>(authRespBytes);

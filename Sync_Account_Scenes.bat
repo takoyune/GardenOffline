@@ -1,5 +1,6 @@
 @echo off
 setlocal
+title GardenSandbox - Account Scene Downloader
 cd /d "%~dp0"
 
 if not exist "private_server.exe" (
