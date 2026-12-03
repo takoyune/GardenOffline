@@ -75,7 +75,10 @@ public static class CdnProxyEndpoints
             if (File.Exists(localPath))
             {
                 byte[] cachedBytes = await File.ReadAllBytesAsync(localPath, ct);
-                return CdnBytesResult(resp, cachedBytes, normalizedUrlPath);
+                if (IsValidBundleOrAsset(cachedBytes, normalizedUrlPath))
+                {
+                    return CdnBytesResult(resp, cachedBytes, normalizedUrlPath);
+                }
             }
 
             string upstreamUrl = $"https://yeuv.rwmoju.com/{normalizedUrlPath}{req.QueryString}";
@@ -98,6 +101,11 @@ public static class CdnProxyEndpoints
                 }
 
                 byte[] bytes = await upstreamResp.Content.ReadAsByteArrayAsync(ct);
+                long? expectedLen = upstreamResp.Content.Headers.ContentLength;
+                if ((expectedLen is long len && bytes.Length != len) || !IsValidBundleOrAsset(bytes, normalizedUrlPath))
+                {
+                    return Results.StatusCode(StatusCodes.Status502BadGateway);
+                }
 
                 string? dir = Path.GetDirectoryName(localPath);
                 if (!string.IsNullOrEmpty(dir))
@@ -127,6 +135,40 @@ public static class CdnProxyEndpoints
             ? "application/json"
             : "application/octet-stream";
         return Results.Bytes(bytes, contentType);
+    }
+
+    private static bool IsValidBundleOrAsset(byte[] bytes, string path)
+    {
+        if (bytes.Length == 0)
+        {
+            return false;
+        }
+
+        if (!path.EndsWith(".bundle", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        // Verify UnityFS header declared size (big-endian uint64 after format + 2 null-terminated strings)
+        if (bytes.Length >= 20 &&
+            bytes[0] == (byte)'U' && bytes[1] == (byte)'n' && bytes[2] == (byte)'i' &&
+            bytes[3] == (byte)'t' && bytes[4] == (byte)'y' && bytes[5] == (byte)'F' &&
+            bytes[6] == (byte)'S' && bytes[7] == 0)
+        {
+            int idx = 12;
+            while (idx < bytes.Length && bytes[idx] != 0) idx++;
+            idx++;
+            while (idx < bytes.Length && bytes[idx] != 0) idx++;
+            idx++;
+            if (idx + 8 > bytes.Length)
+            {
+                return false;
+            }
+            ulong declaredSize = System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(bytes.AsSpan(idx, 8));
+            return (ulong)bytes.Length == declaredSize;
+        }
+
+        return true;
     }
 
     private static bool TryResolveCachePath(
