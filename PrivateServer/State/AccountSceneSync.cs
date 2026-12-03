@@ -161,11 +161,12 @@ public static class AccountSceneSync
         using var http = handler is null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);
         http.Timeout = TimeSpan.FromSeconds(20);
 
-        string bearerToken;
+        string authBearer;
+        long defaultWorldId;
         try
         {
             string deviceId = ResolveDeviceId(scenesCacheDir);
-            (bearerToken, _) = await AuthenticateAsync(http, backendUrl.TrimEnd('/'), accessToken, deviceId, ct);
+            (authBearer, defaultWorldId) = await AuthenticateAccountAsync(http, backendUrl.TrimEnd('/'), accessToken, deviceId, ct);
         }
         catch (Exception ex) when (ex is HttpRequestException || ex is TaskCanceledException || ex is InvalidOperationException)
         {
@@ -173,75 +174,101 @@ public static class AccountSceneSync
             return new SyncReport(true, allSceneIds.Count, alreadyCached, 0, 0, 0);
         }
 
-        output.WriteLine($"Authenticated! Checking {missingLocally.Count} missing scene(s) on your account...");
+        List<(long WorldId, string WorldName)> worlds = await GetAccountWorldsAsync(http, backendUrl.TrimEnd('/'), authBearer, defaultWorldId, ct);
+        output.WriteLine($"Authenticated! Found {worlds.Count} world(s) on this account: {string.Join(", ", worlds.Select(w => w.WorldName))}");
+
         int downloaded = 0;
-        int unavailable = 0;
         int exported = 0;
+        var remainingScenes = new List<long>(missingLocally);
 
-        for (int i = 0; i < missingLocally.Count; i++)
+        foreach ((long worldId, string worldName) in worlds)
         {
-            long sceneId = missingLocally[i];
-            bool gotScene = false;
-            string? relPath = await TryGetSceneDataSourceAsync(http, backendUrl.TrimEnd('/'), bearerToken, sceneId, ct);
-            if (!string.IsNullOrWhiteSpace(relPath))
+            if (remainingScenes.Count == 0)
             {
-                string cdnUrl = relPath.StartsWith("http", StringComparison.OrdinalIgnoreCase)
-                    ? relPath
-                    : privateCdnUrl.TrimEnd('/') + "/" + relPath.TrimStart('/');
+                break;
+            }
 
-                using HttpResponseMessage binResp = await http.GetAsync(cdnUrl, ct);
-                if (binResp.IsSuccessStatusCode)
+            string? bearerToken = await TryLoginWorldAsync(http, backendUrl.TrimEnd('/'), authBearer, worldId, ct);
+            if (string.IsNullOrWhiteSpace(bearerToken))
+            {
+                continue;
+            }
+
+            output.WriteLine($"Checking {worldName} (id={worldId}) for {remainingScenes.Count} missing scene(s)...");
+            var stillMissing = new List<long>(remainingScenes.Count);
+            int worldDownloaded = 0;
+            int worldUnavailable = 0;
+
+            for (int i = 0; i < remainingScenes.Count; i++)
+            {
+                long sceneId = remainingScenes[i];
+                bool gotScene = false;
+                string? relPath = await TryGetSceneDataSourceAsync(http, backendUrl.TrimEnd('/'), bearerToken, sceneId, ct);
+                if (!string.IsNullOrWhiteSpace(relPath))
                 {
-                    byte[] bytes = await binResp.Content.ReadAsByteArrayAsync(ct);
-                    if (bytes.Length > 0)
-                    {
-                        string destPath = Path.Combine(scenesCacheDir, $"{sceneId}.bin");
-                        string tmpPath = destPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                        await File.WriteAllBytesAsync(tmpPath, bytes, ct);
-                        File.Move(tmpPath, destPath, overwrite: true);
-                        downloaded++;
-                        gotScene = true;
+                    string cdnUrl = relPath.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+                        ? relPath
+                        : privateCdnUrl.TrimEnd('/') + "/" + relPath.TrimStart('/');
 
-                        bool exportedNew = false;
-                        if (!string.IsNullOrWhiteSpace(communityScenesUrl))
+                    using HttpResponseMessage binResp = await http.GetAsync(cdnUrl, ct);
+                    if (binResp.IsSuccessStatusCode)
+                    {
+                        byte[] bytes = await binResp.Content.ReadAsByteArrayAsync(ct);
+                        if (bytes.Length > 0)
                         {
-                            string checkUrl = communityScenesUrl.TrimEnd('/') + "/" + sceneId + ".bin";
-                            try
+                            string destPath = Path.Combine(scenesCacheDir, $"{sceneId}.bin");
+                            string tmpPath = destPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                            await File.WriteAllBytesAsync(tmpPath, bytes, ct);
+                            File.Move(tmpPath, destPath, overwrite: true);
+                            downloaded++;
+                            worldDownloaded++;
+                            gotScene = true;
+
+                            bool exportedNew = false;
+                            if (!string.IsNullOrWhiteSpace(communityScenesUrl))
                             {
-                                using var headReq = new HttpRequestMessage(HttpMethod.Head, checkUrl);
-                                using HttpResponseMessage headResp = await http.SendAsync(headReq, ct);
-                                if (headResp.StatusCode == HttpStatusCode.NotFound)
+                                string checkUrl = communityScenesUrl.TrimEnd('/') + "/" + sceneId + ".bin";
+                                try
                                 {
-                                    Directory.CreateDirectory(scenesToUploadDir);
-                                    await File.WriteAllBytesAsync(Path.Combine(scenesToUploadDir, $"{sceneId}.bin"), bytes, ct);
-                                    exported++;
-                                    exportedNew = true;
+                                    using var headReq = new HttpRequestMessage(HttpMethod.Head, checkUrl);
+                                    using HttpResponseMessage headResp = await http.SendAsync(headReq, ct);
+                                    if (headResp.StatusCode == HttpStatusCode.NotFound)
+                                    {
+                                        Directory.CreateDirectory(scenesToUploadDir);
+                                        await File.WriteAllBytesAsync(Path.Combine(scenesToUploadDir, $"{sceneId}.bin"), bytes, ct);
+                                        exported++;
+                                        exportedNew = true;
+                                    }
+                                }
+                                catch
+                                {
+                                    // Non-fatal if offline/rate-limited while checking community repo
                                 }
                             }
-                            catch
-                            {
-                                // Non-fatal if offline/rate-limited while checking community repo
-                            }
-                        }
 
-                        string uploadTag = exportedNew ? " [NEW for GardenSandbox-Scenes]" : "";
-                        output.WriteLine($"  [+] [{i + 1}/{missingLocally.Count}] Downloaded {sceneId}.bin ({Math.Max(1, bytes.Length / 1024)} KB){uploadTag}");
+                            string uploadTag = exportedNew ? " [NEW for GardenSandbox-Scenes]" : "";
+                            output.WriteLine($"  [+] [{i + 1}/{remainingScenes.Count}] Downloaded {sceneId}.bin ({Math.Max(1, bytes.Length / 1024)} KB){uploadTag}");
+                        }
                     }
+                }
+
+                if (!gotScene)
+                {
+                    worldUnavailable++;
+                    stillMissing.Add(sceneId);
+                }
+
+                if (i == 0 || (i + 1) % 25 == 0 || i + 1 == remainingScenes.Count)
+                {
+                    output.WriteLine($"  [...] {worldName}: checked {i + 1}/{remainingScenes.Count} | downloaded={worldDownloaded}, unavailable={worldUnavailable}");
                 }
             }
 
-            if (!gotScene)
-            {
-                unavailable++;
-            }
-
-            if (i == 0 || (i + 1) % 10 == 0 || i + 1 == missingLocally.Count)
-            {
-                output.WriteLine($"  [...] Loading {i + 1}/{missingLocally.Count} | downloaded={downloaded}, unavailable={unavailable}");
-            }
+            remainingScenes = stillMissing;
         }
 
-        output.WriteLine($"Done! Downloaded {downloaded} new scene(s) into {scenesCacheDir} (unavailable on account: {unavailable}).");
+        int unavailable = remainingScenes.Count;
+        output.WriteLine($"Done! Downloaded {downloaded} new scene(s) into {scenesCacheDir} (unavailable across checked worlds: {unavailable}).");
         if (exported > 0)
         {
             output.WriteLine($"Copied {exported} scene(s) missing from GardenSandbox-Scenes into: {scenesToUploadDir}");
@@ -251,7 +278,7 @@ public static class AccountSceneSync
         return new SyncReport(true, allSceneIds.Count, alreadyCached, downloaded, unavailable, exported);
     }
 
-    private static async Task<(string BearerToken, long WorldId)> AuthenticateAsync(
+    private static async Task<(string AuthBearer, long DefaultWorldId)> AuthenticateAccountAsync(
         HttpClient http,
         string backendUrl,
         string accessToken,
@@ -276,15 +303,89 @@ public static class AccountSceneSync
         object?[] accountToken = authResult[0] as object?[] ?? throw new InvalidOperationException("Missing accountToken.");
         string authBearer = accountToken[1]?.ToString() ?? throw new InvalidOperationException("Missing auth bearer token.");
         long worldId = authResult.Length > 3 && authResult[3] is not null ? Convert.ToInt64(authResult[3]) : 2L;
+        return (authBearer, worldId);
+    }
 
-        using var loginReq = BuildApiRequest(HttpMethod.Post, $"{backendUrl}/api/worlds/{worldId}/login", Array.Empty<byte>(), authBearer);
-        using HttpResponseMessage loginResp = await http.SendAsync(loginReq, ct);
-        loginResp.EnsureSuccessStatusCode();
+    private static async Task<List<(long WorldId, string WorldName)>> GetAccountWorldsAsync(
+        HttpClient http,
+        string backendUrl,
+        string authBearer,
+        long defaultWorldId,
+        CancellationToken ct)
+    {
+        var worlds = new List<(long WorldId, string WorldName)>();
+        var seen = new HashSet<long>();
+        try
+        {
+            using var req = BuildApiRequest(HttpMethod.Get, $"{backendUrl}/api/worlds", body: null, bearer: authBearer);
+            using HttpResponseMessage resp = await http.SendAsync(req, ct);
+            if (resp.IsSuccessStatusCode)
+            {
+                ApiResponse<object?[]> env = ApiEnvelope.Decode<object?[]>(await resp.Content.ReadAsByteArrayAsync(ct));
+                if (env.Result is { Length: > 0 } && env.Result[0] is object?[] groups)
+                {
+                    foreach (object? rawGroup in groups)
+                    {
+                        if (rawGroup is not object?[] grp || grp.Length < 5 || grp[4] is not object?[] entries)
+                        {
+                            continue;
+                        }
+                        bool isMyWorlds = grp[0] is not null && Convert.ToInt64(grp[0]) == 0;
+                        if (!isMyWorlds)
+                        {
+                            continue;
+                        }
+                        foreach (object? rawEntry in entries)
+                        {
+                            if (rawEntry is object?[] entry && entry.Length >= 4 && entry[2] is not null)
+                            {
+                                long wid = Convert.ToInt64(entry[2]);
+                                string wname = entry[3]?.ToString() ?? $"World {wid}";
+                                if (seen.Add(wid))
+                                {
+                                    worlds.Add((wid, wname));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        catch
+        {
+        }
 
-        ApiResponse<object?[]> loginEnv = ApiEnvelope.Decode<object?[]>(await loginResp.Content.ReadAsByteArrayAsync(ct));
-        object?[] sessionToken = loginEnv.Result ?? throw new InvalidOperationException("Empty world login result.");
-        string sessionBearer = sessionToken[1]?.ToString() ?? throw new InvalidOperationException("Missing session bearer token.");
-        return (sessionBearer, worldId);
+        if (worlds.Count == 0)
+        {
+            worlds.Add((defaultWorldId, $"World {defaultWorldId}"));
+        }
+        return worlds;
+    }
+
+    private static async Task<string?> TryLoginWorldAsync(
+        HttpClient http,
+        string backendUrl,
+        string authBearer,
+        long worldId,
+        CancellationToken ct)
+    {
+        try
+        {
+            using var loginReq = BuildApiRequest(HttpMethod.Post, $"{backendUrl}/api/worlds/{worldId}/login", Array.Empty<byte>(), authBearer);
+            using HttpResponseMessage loginResp = await http.SendAsync(loginReq, ct);
+            if (!loginResp.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            ApiResponse<object?[]> loginEnv = ApiEnvelope.Decode<object?[]>(await loginResp.Content.ReadAsByteArrayAsync(ct));
+            object?[]? sessionToken = loginEnv.Result;
+            return sessionToken is { Length: > 1 } ? sessionToken[1]?.ToString() : null;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private static async Task<string?> TryGetSceneDataSourceAsync(
